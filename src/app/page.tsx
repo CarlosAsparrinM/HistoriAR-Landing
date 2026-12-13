@@ -160,7 +160,7 @@ function translatePage(language: Language) {
 // 🔗  CONFIGURACIÓN DE DESCARGA Y ENLACES
 // =====================================================================
 const PLAY_STORE_URL = "https://play.google.com/store/apps/details?id=com.historiar.app";
-const WEB_APP_URL    = "https://historiar-web.vercel.app/";
+const WEB_APP_URL    = "https://histori-ar-web.vercel.app/";
 const APP_AVAILABLE  = true;
 const APP_VERSION    = "1.0.3";
 const APP_BUILD      = "2026.05.29";
