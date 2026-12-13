@@ -2,12 +2,32 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 
 type Language = "es" | "en";
+const LANGUAGE_STORAGE_KEY = "historiar-language";
+const LANGUAGE_EVENT = "historiar-language-change";
 
 function browserLanguage(): Language {
   return navigator.languages.some((language) => language.toLowerCase().startsWith("en")) ? "en" : "es";
+}
+
+function getClientLanguage(): Language {
+  const saved = window.localStorage.getItem(LANGUAGE_STORAGE_KEY);
+  return saved === "en" || saved === "es" ? saved : browserLanguage();
+}
+
+function subscribeLanguage(callback: () => void) {
+  window.addEventListener("storage", callback);
+  window.addEventListener(LANGUAGE_EVENT, callback);
+  return () => {
+    window.removeEventListener("storage", callback);
+    window.removeEventListener(LANGUAGE_EVENT, callback);
+  };
+}
+
+function getServerLanguage(): Language {
+  return "es";
 }
 
 const ENGLISH_TEXT: Record<string, string> = {
@@ -47,13 +67,14 @@ const ENGLISH_TEXT: Record<string, string> = {
   "Acceso rápido y seguro a tu cuenta HistoriAR": "Quick and secure access to your HistoriAR account",
   "Crear Cuenta": "Create Account",
   "Únete gratis a la comunidad HistoriAR": "Join the HistoriAR community for free",
-  "Descarga el Archivo": "Download the File",
-  "Haz clic en el botón de descarga de esta página para obtener el archivo .apk directamente desde nuestro servidor oficial.": "Click this page's download button to get the .apk file directly from our official server.",
-  "Permite la Instalación": "Allow Installation",
-  'Ve a Ajustes → Seguridad en tu Android y habilita "Instalar apps de fuentes desconocidas" para tu navegador.': 'Go to Settings → Security on your Android device and enable "Install unknown apps" for your browser.',
-  "Instala y Explora": "Install and Explore",
-  "Ejecuta el archivo descargado, presiona Instalar y ¡comienza a descubrir el patrimonio cultural peruano con AR!": "Open the downloaded file, tap Install, and start discovering Peru's cultural heritage with AR!",
+  "Abre Google Play": "Open Google Play",
+  'Haz clic en el botón "Disponible en Google Play" para ir directamente a la ficha oficial de HistoriAR.': 'Click the "Get it on Google Play" button to go directly to the official HistoriAR store listing.',
+  "Instala la Aplicación": "Install the App",
+  'Presiona "Instalar" en Google Play Store y espera a que la descarga se complete de forma automática y segura.': 'Tap "Install" on the Google Play Store and wait for the download to finish automatically and securely.',
+  "Explora en Realidad Aumentada": "Explore in Augmented Reality",
+  "Abre HistoriAR, otorga permisos de cámara y ubicación, y comienza a descubrir el patrimonio cultural peruano en 3D.": "Open HistoriAR, grant camera and location permissions, and start discovering Peru's cultural heritage in 3D.",
   "App Android · v": "Android app · v",
+  "· Google Play": "· Google Play",
   "Explora el patrimonio arqueológico de Lima en": "Explore Lima's archaeological heritage in",
   "Descubre el pasado. Vívelo en el presente.": "Discover the past. Experience it in the present.",
   "Una innovadora aplicación móvil diseñada para transformar tu entorno y": "An innovative mobile application designed to transform your surroundings and",
@@ -79,12 +100,9 @@ const ENGLISH_TEXT: Record<string, string> = {
   "Pantallas tomadas directamente de la aplicación en funcionamiento": "Screens captured directly from the running application",
   "Desliza para ver más": "Swipe to see more",
   "¿Cómo instalar HistoriAR?": "How do I install HistoriAR?",
-  "Al estar en fase de lanzamiento, la app se distribuye mediante un archivo APK seguro.": "As the app is in its launch phase, it is distributed through a secure APK file.",
-  "Solo sigue estos 3 pasos:": "Just follow these 3 steps:",
-  "Descarga 100% segura": "100% secure download",
-  "El archivo APK se sirve directamente desde nuestro servidor. Android mostrará una advertencia": "The APK file is served directly from our server. Android will show a",
-  "estándar para apps fuera de Play Store — es normal en apps beta. Puedes verificar el código": "standard warning for apps outside the Play Store — this is normal for beta apps. You can verify the source",
-  "fuente en nuestro repositorio de GitHub.": "code in our GitHub repository.",
+  "HistoriAR está disponible oficialmente en Google Play Store. Solo sigue estos 3 pasos:": "HistoriAR is officially available on the Google Play Store. Just follow these 3 steps:",
+  "Descarga oficial y verificada": "Official and verified download",
+  "HistoriAR se distribuye a través de Google Play Store con protección de Google Play Protect y actualizaciones automáticas. También puedes revisar el proyecto en nuestro repositorio de GitHub.": "HistoriAR is distributed through the Google Play Store with Google Play Protect and automatic updates. You can also check out the project in our GitHub repository.",
   "Versión": "Version",
   "Disponibilidad de plataformas": "Platform availability",
   "✅ Disponible": "✅ Available",
@@ -139,17 +157,13 @@ function translatePage(language: Language) {
 }
 
 // =====================================================================
-// 🔗  CONFIGURACIÓN DEL APK
+// 🔗  CONFIGURACIÓN DE DESCARGA Y ENLACES
 // =====================================================================
-//
-//  Configurado con el archivo APK alojado de forma segura en GitHub Releases:
-//
-// =====================================================================
-const APK_DOWNLOAD_URL = "https://play.google.com/store/apps/details?id=com.historiar.app";
-const WEB_APP_URL      = "https://historiar-web.vercel.app/";
-const APK_AVAILABLE    = true;
-const APK_VERSION      = "1.0.3";
-const APK_BUILD        = "2026.05.29";
+const PLAY_STORE_URL = "https://play.google.com/store/apps/details?id=com.historiar.app";
+const WEB_APP_URL    = "https://historiar-web.vercel.app/";
+const APP_AVAILABLE  = true;
+const APP_VERSION    = "1.0.3";
+const APP_BUILD      = "2026.05.29";
 
 // ─────────────────────────────────────────
 // Static data
@@ -190,21 +204,21 @@ const SCREENSHOTS = [
 const INSTALL_STEPS = [
   {
     number: "01",
-    icon: "⬇️",
-    title: "Descarga el Archivo",
-    desc: "Haz clic en el botón de descarga de esta página para obtener el archivo .apk directamente desde nuestro servidor oficial.",
+    icon: "📱",
+    title: "Abre Google Play",
+    desc: 'Haz clic en el botón "Disponible en Google Play" para ir directamente a la ficha oficial de HistoriAR.',
   },
   {
     number: "02",
-    icon: "🔓",
-    title: "Permite la Instalación",
-    desc: 'Ve a Ajustes → Seguridad en tu Android y habilita "Instalar apps de fuentes desconocidas" para tu navegador.',
+    icon: "⬇️",
+    title: "Instala la Aplicación",
+    desc: 'Presiona "Instalar" en Google Play Store y espera a que la descarga se complete de forma automática y segura.',
   },
   {
     number: "03",
     icon: "🚀",
-    title: "Instala y Explora",
-    desc: "Ejecuta el archivo descargado, presiona Instalar y ¡comienza a descubrir el patrimonio cultural peruano con AR!",
+    title: "Explora en Realidad Aumentada",
+    desc: "Abre HistoriAR, otorga permisos de cámara y ubicación, y comienza a descubrir el patrimonio cultural peruano en 3D.",
   },
 ];
 
@@ -279,8 +293,8 @@ function DownloadBtn({
   return (
     <a
       id={id}
-      href={APK_AVAILABLE ? APK_DOWNLOAD_URL : "#como-instalar"}
-      className={`btn-google-play ${large ? "btn-google-play-lg" : ""} ${compact ? "btn-google-play-compact" : ""} ${APK_AVAILABLE ? "" : "btn-disabled"}`}
+      href={APP_AVAILABLE ? PLAY_STORE_URL : "#como-instalar"}
+      className={`btn-google-play ${large ? "btn-google-play-lg" : ""} ${compact ? "btn-google-play-compact" : ""} ${APP_AVAILABLE ? "" : "btn-disabled"}`}
       target="_blank"
       rel="noopener noreferrer"
       aria-label="Descargar aplicación en Google Play"
@@ -290,7 +304,7 @@ function DownloadBtn({
         <span className="btn-google-play-subtitle">DISPONIBLE EN</span>
         <span className="btn-google-play-title">Google Play</span>
       </div>
-      {!APK_AVAILABLE && (
+      {!APP_AVAILABLE && (
         <span className="btn-google-play-soon">
           Próximamente
         </span>
@@ -383,8 +397,8 @@ function PhoneMockup({
           fill
           className="object-cover"
           sizes="(max-width: 480px) 185px, (max-width: 768px) 220px, 260px"
-          priority={priority}
-          loading={priority ? "eager" : undefined}
+          preload={priority}
+          loading={priority || src === "/interfaces/ar-view.jpeg" ? "eager" : undefined}
         />
         <div className="phone-home-bar" />
       </div>
@@ -549,7 +563,7 @@ function HeroSection() {
                   animation: "pulse-dot 2s ease-in-out infinite",
                 }}
               />
-              App Android · v{APK_VERSION} · Beta
+              App Android · v{APP_VERSION} · Google Play
             </span>
           </div>
 
@@ -601,17 +615,17 @@ function HeroSection() {
             className="hero-cta-col flex flex-col"
             style={{ gap: 14 }}
           >
-            {/* APK status pill */}
-            {APK_AVAILABLE ? (
+            {/* Store status pill */}
+            {APP_AVAILABLE ? (
               <div>
                 <span className="apk-status-available">
                   <span style={{ width: 7, height: 7, borderRadius: "50%", background: "#4ade80", display: "inline-block", flexShrink: 0, animation: "pulse-dot 2s ease-in-out infinite" }} />
-                  APK disponible · v{APK_VERSION} · Build {APK_BUILD}
+                  Disponible en Google Play · v{APP_VERSION} · Build {APP_BUILD}
                 </span>
               </div>
             ) : (
               <div>
-                <span className="apk-status-soon">⏳ APK en preparación — el botón se activa en cuanto esté listo</span>
+                <span className="apk-status-soon">⏳ App en preparación — el botón se activa en cuanto esté lista</span>
               </div>
             )}
 
@@ -868,8 +882,7 @@ function InstallSection() {
             ¿Cómo instalar HistoriAR?
           </h2>
           <p style={{ color: "#94A3B8", fontSize: "clamp(0.85rem, 2vw, 0.98rem)", maxWidth: 520, margin: "0 auto", lineHeight: 1.7 }}>
-            Al estar en fase de lanzamiento, la app se distribuye mediante un archivo APK seguro.
-            Solo sigue estos 3 pasos:
+            HistoriAR está disponible oficialmente en Google Play Store. Solo sigue estos 3 pasos:
           </p>
         </div>
 
@@ -912,12 +925,10 @@ function InstallSection() {
           <span style={{ fontSize: "1.1rem", flexShrink: 0, marginTop: 1 }}>ℹ️</span>
           <div>
             <p style={{ fontSize: "0.84rem", fontWeight: 700, color: "#F8FAFC", margin: "0 0 5px" }}>
-              Descarga 100% segura
+              Descarga oficial y verificada
             </p>
             <p style={{ fontSize: "0.8rem", color: "#64748B", lineHeight: 1.65, margin: 0 }}>
-              El archivo APK se sirve directamente desde nuestro servidor. Android mostrará una advertencia
-              estándar para apps fuera de Play Store — es normal en apps beta. Puedes verificar el código
-              fuente en nuestro repositorio de GitHub.
+              HistoriAR se distribuye a través de Google Play Store con protección de Google Play Protect y actualizaciones automáticas. También puedes revisar el proyecto en nuestro repositorio de GitHub.
             </p>
           </div>
         </div>
@@ -929,7 +940,7 @@ function InstallSection() {
             <WebAppBtn id="install-web-app-btn" large />
           </div>
           <p style={{ fontSize: "0.75rem", color: "#64748B", margin: 0 }}>
-            Versión {APK_VERSION} · Build {APK_BUILD} · Recomendado Android 11.0+ (8 GB RAM) · ARCore requerido
+            Versión {APP_VERSION} · Build {APP_BUILD} · Recomendado Android 11.0+ (8 GB RAM) · ARCore requerido
           </p>
         </div>
       </div>
@@ -1119,7 +1130,11 @@ function Footer() {
 // ─────────────────────────────────────────
 export default function Home() {
   const [scrolled, setScrolled] = useState(false);
-  const [language, setLanguage] = useState<Language>("es");
+  const language = useSyncExternalStore(
+    subscribeLanguage,
+    getClientLanguage,
+    getServerLanguage
+  );
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 30);
@@ -1128,19 +1143,18 @@ export default function Home() {
   }, []);
 
   useEffect(() => {
-    const savedLanguage = window.localStorage.getItem("historiar-language");
-    setLanguage(savedLanguage === "en" || savedLanguage === "es" ? savedLanguage : browserLanguage());
-  }, []);
-
-  useEffect(() => {
     document.documentElement.lang = language;
-    window.localStorage.setItem("historiar-language", language);
     translatePage(language);
   }, [language]);
 
+  const handleLanguageChange = (nextLanguage: Language) => {
+    window.localStorage.setItem(LANGUAGE_STORAGE_KEY, nextLanguage);
+    window.dispatchEvent(new Event(LANGUAGE_EVENT));
+  };
+
   return (
     <>
-      <Navbar scrolled={scrolled} language={language} onLanguageChange={setLanguage} />
+      <Navbar scrolled={scrolled} language={language} onLanguageChange={handleLanguageChange} />
       <main>
         <HeroSection />
         <ValueSection />

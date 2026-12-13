@@ -520,7 +520,7 @@ export default function TermsAndConditions() {
                     Cómo eliminar tu cuenta en 1 paso
                   </p>
                   <p style={{ fontSize: "0.84rem", color: "#94A3B8", lineHeight: 1.6, margin: 0 }}>
-                    Dirígete a la pestaña <strong>"Mi Perfil"</strong> dentro de la aplicación móvil y pulsa en el botón destructivo <strong>"Eliminar cuenta"</strong>. 
+                    Dirígete a la pestaña <strong>&ldquo;Mi Perfil&rdquo;</strong> dentro de la aplicación móvil y pulsa en el botón destructivo <strong>&ldquo;Eliminar cuenta&rdquo;</strong>. 
                     El servidor procesará la solicitud al instante, cerrará tu sesión de forma automática y procederá al borrado de tus datos personales identificativos de manera irreversible.
                   </p>
                 </div>

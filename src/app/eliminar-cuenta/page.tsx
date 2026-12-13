@@ -38,8 +38,21 @@ declare global {
 // ─────────────────────────────────────────
 // Config
 // ─────────────────────────────────────────
-const API_BASE = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:3000";
-const GOOGLE_CLIENT_ID = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID ?? "";
+const API_BASE = process.env.NEXT_PUBLIC_API_BASE_URL?.trim() ?? "";
+const GOOGLE_CLIENT_ID = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID?.trim() ?? "";
+
+let googleInitializedClientId: string | null = null;
+let latestGoogleCallback: ((response: { credential: string }) => void) | null = null;
+
+function getApiBaseUrl(): string {
+  if (API_BASE) return API_BASE.replace(/\/+$/, "");
+  if (typeof window !== "undefined" && window.location.hostname === "localhost") {
+    return "http://localhost:3000";
+  }
+  throw new Error(
+    "El servicio de eliminación de cuenta no está configurado en este entorno. Contáctanos por correo para procesar tu solicitud."
+  );
+}
 
 type Status = "idle" | "loading" | "success" | "error";
 
@@ -61,6 +74,57 @@ export default function DeleteAccountPage() {
   // Google button ref
   const googleBtnRef = useRef<HTMLDivElement>(null);
 
+  // ── Execute deletion with Google idToken ──
+  const executeGoogleDeletion = useCallback(async (idToken: string) => {
+    setStatus("loading");
+    setErrorMsg("");
+
+    try {
+      const apiBase = getApiBaseUrl();
+      // Step 1: Login via Google
+      const loginRes = await fetch(`${apiBase}/api/auth/google`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ idToken, intent: "login" }),
+      });
+
+      if (!loginRes.ok) {
+        const body = await loginRes.json().catch(() => null);
+        const detailMsg = Array.isArray(body?.details)
+          ? body.details
+              .map((d: { message?: string }) => d?.message)
+              .filter(Boolean)
+              .join(" ")
+          : "";
+        throw new Error(
+          detailMsg ||
+            body?.message ||
+            body?.error ||
+            body?.detail ||
+            `No se pudo autenticar con Google (HTTP ${loginRes.status}).`
+        );
+      }
+
+      const { token } = await loginRes.json();
+
+      // Step 2: Delete
+      const delRes = await fetch(`${apiBase}/api/users/me`, {
+        method: "DELETE",
+        headers: { Authorization: `Bearer ${token}` },
+      });
+
+      if (!delRes.ok) {
+        const body = await delRes.json().catch(() => null);
+        throw new Error(body?.message ?? "No se pudo eliminar la cuenta.");
+      }
+
+      setStatus("success");
+    } catch (err: unknown) {
+      setStatus("error");
+      setErrorMsg(err instanceof Error ? err.message : "Ocurrió un error inesperado.");
+    }
+  }, []);
+
   // ── Google callback ──
   const handleGoogleResponse = useCallback(
     (response: { credential: string }) => {
@@ -68,23 +132,36 @@ export default function DeleteAccountPage() {
       setMethod("google");
       setPendingAction(() => () => executeGoogleDeletion(idToken));
     },
-    []
+    [executeGoogleDeletion]
   );
 
   // ── Load Google Identity Services script ──
-  const isGoogleInitialized = useRef(false);
+  useEffect(() => {
+    latestGoogleCallback = handleGoogleResponse;
+    return () => {
+      if (latestGoogleCallback === handleGoogleResponse) {
+        latestGoogleCallback = null;
+      }
+    };
+  }, [handleGoogleResponse]);
 
   useEffect(() => {
-    if (!GOOGLE_CLIENT_ID || isGoogleInitialized.current) return;
+    if (!GOOGLE_CLIENT_ID) return;
 
     function initGoogle() {
-      if (!window.google || !googleBtnRef.current || isGoogleInitialized.current) return;
+      if (!window.google || !googleBtnRef.current) return;
 
-      window.google.accounts.id.initialize({
-        client_id: GOOGLE_CLIENT_ID,
-        callback: handleGoogleResponse,
-      });
+      if (googleInitializedClientId !== GOOGLE_CLIENT_ID) {
+        window.google.accounts.id.initialize({
+          client_id: GOOGLE_CLIENT_ID,
+          callback: (response) => {
+            latestGoogleCallback?.(response);
+          },
+        });
+        googleInitializedClientId = GOOGLE_CLIENT_ID;
+      }
 
+      googleBtnRef.current.innerHTML = "";
       window.google.accounts.id.renderButton(googleBtnRef.current, {
         theme: "filled_black",
         size: "large",
@@ -93,8 +170,6 @@ export default function DeleteAccountPage() {
         shape: "pill",
         locale: "es",
       });
-
-      isGoogleInitialized.current = true;
     }
 
     if (window.google) {
@@ -105,10 +180,12 @@ export default function DeleteAccountPage() {
     const existingScript = document.querySelector(
       'script[src="https://accounts.google.com/gsi/client"]'
     );
-    
+
     if (existingScript) {
       existingScript.addEventListener("load", initGoogle);
-      return;
+      return () => {
+        existingScript.removeEventListener("load", initGoogle);
+      };
     }
 
     const script = document.createElement("script");
@@ -117,7 +194,7 @@ export default function DeleteAccountPage() {
     script.defer = true;
     script.onload = initGoogle;
     document.head.appendChild(script);
-  }, [handleGoogleResponse]);
+  }, []);
 
   // ── Credential submit ──
   function handleCredentialSubmit(e: React.FormEvent) {
@@ -139,8 +216,9 @@ export default function DeleteAccountPage() {
     setErrorMsg("");
 
     try {
+      const apiBase = getApiBaseUrl();
       // Step 1: Login
-      const loginRes = await fetch(`${API_BASE}/api/auth/login`, {
+      const loginRes = await fetch(`${apiBase}/api/auth/login`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email: em, password: pw }),
@@ -156,47 +234,7 @@ export default function DeleteAccountPage() {
       const { token } = await loginRes.json();
 
       // Step 2: Delete
-      const delRes = await fetch(`${API_BASE}/api/users/me`, {
-        method: "DELETE",
-        headers: { Authorization: `Bearer ${token}` },
-      });
-
-      if (!delRes.ok) {
-        const body = await delRes.json().catch(() => null);
-        throw new Error(body?.message ?? "No se pudo eliminar la cuenta.");
-      }
-
-      setStatus("success");
-    } catch (err: unknown) {
-      setStatus("error");
-      setErrorMsg(err instanceof Error ? err.message : "Ocurrió un error inesperado.");
-    }
-  }
-
-  // ── Execute deletion with Google idToken ──
-  async function executeGoogleDeletion(idToken: string) {
-    setStatus("loading");
-    setErrorMsg("");
-
-    try {
-      // Step 1: Login via Google
-      const loginRes = await fetch(`${API_BASE}/api/auth/google`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ idToken }),
-      });
-
-      if (!loginRes.ok) {
-        const body = await loginRes.json().catch(() => null);
-        throw new Error(
-          body?.message ?? "No se pudo autenticar con Google. Intenta de nuevo."
-        );
-      }
-
-      const { token } = await loginRes.json();
-
-      // Step 2: Delete
-      const delRes = await fetch(`${API_BASE}/api/users/me`, {
+      const delRes = await fetch(`${apiBase}/api/users/me`, {
         method: "DELETE",
         headers: { Authorization: `Bearer ${token}` },
       });
@@ -627,17 +665,34 @@ export default function DeleteAccountPage() {
               </p>
 
               {/* Google rendered button */}
-              <div
-                style={{
-                  display: "flex",
-                  justifyContent: "center",
-                  opacity: status === "loading" && method === "google" ? 0.4 : 1,
-                  pointerEvents: status === "loading" ? "none" : "auto",
-                  transition: "opacity 0.2s",
-                }}
-              >
-                <div ref={googleBtnRef} id="google-signin-btn" />
-              </div>
+              {GOOGLE_CLIENT_ID ? (
+                <div
+                  style={{
+                    display: "flex",
+                    justifyContent: "center",
+                    opacity: status === "loading" && method === "google" ? 0.4 : 1,
+                    pointerEvents: status === "loading" ? "none" : "auto",
+                    transition: "opacity 0.2s",
+                  }}
+                >
+                  <div ref={googleBtnRef} id="google-signin-btn" />
+                </div>
+              ) : (
+                <div
+                  style={{
+                    padding: "14px 16px",
+                    borderRadius: 12,
+                    background: "rgba(249,115,22,0.08)",
+                    border: "1px solid rgba(249,115,22,0.22)",
+                    color: "#CBD5E1",
+                    fontSize: "0.82rem",
+                    lineHeight: 1.6,
+                    textAlign: "center",
+                  }}
+                >
+                  El inicio de sesión con Google no está configurado temporalmente. Si creaste tu cuenta con Google, puedes solicitar la eliminación escribiéndonos por correo.
+                </div>
+              )}
 
               {status === "loading" && method === "google" && (
                 <div
@@ -897,15 +952,6 @@ export default function DeleteAccountPage() {
           </div>
         </div>
       </footer>
-
-      {/* Spinner keyframe */}
-      <style jsx global>{`
-        @keyframes spin {
-          to {
-            transform: rotate(360deg);
-          }
-        }
-      `}</style>
     </div>
   );
 }

@@ -25,14 +25,16 @@ export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
   title: "HistoriAR — Explora el Patrimonio Cultural del Perú en Realidad Aumentada",
   description:
-    "La primera app Android que hace cobrar vida a los monumentos históricos del Perú mediante Realidad Aumentada. Descarga la APK y empieza a explorar.",
+    "La primera app Android que hace cobrar vida a los monumentos históricos del Perú mediante Realidad Aumentada. Descárgala en Google Play y empieza a explorar.",
   keywords: [
+    "HistoriAR",
     "realidad aumentada",
     "patrimonio cultural",
     "Peru",
     "monumentos históricos",
     "AR",
     "ARCore",
+    "Google Play",
     "app Android",
     "turismo cultural",
     "educación",

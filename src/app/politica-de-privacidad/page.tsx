@@ -444,7 +444,7 @@ export default function PrivacyPolicy() {
                     Destrucción y Anonimización Inmediata
                   </p>
                   <p style={{ fontSize: "0.84rem", color: "#94A3B8", lineHeight: 1.6, margin: 0 }}>
-                    Al pulsar en <strong>"Eliminar cuenta"</strong> en la sección Mi Perfil de la app móvil, el backend destruye inmediatamente tu nombre, correo, foto de perfil y distrito. 
+                    Al pulsar en <strong>&ldquo;Eliminar cuenta&rdquo;</strong> en la sección Mi Perfil de la app móvil, el backend destruye inmediatamente tu nombre, correo, foto de perfil y distrito. 
                     Tus logs de cuestionarios e historial se anonimizan de forma irreversible para estadísticas del proyecto de tesis, impidiendo cualquier vinculación con tu identidad.
                   </p>
                 </div>
